@@ -1,0 +1,11 @@
+# Compiled binary / objects
+/23011088
+*.o
+*.out
+a.out
+
+# Report
+*.pdf
+
+# OS
+.DS_Store
