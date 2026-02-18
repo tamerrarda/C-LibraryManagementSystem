@@ -146,3 +146,682 @@ void temizleYazar(Yazar** baslangic);
 void temizleKitap(Kitap** baslangic);
 void temizleOduncIslem(OduncIslem** baslangic);
 
+int main(void) {
+    int secim;
+    int iliskiSayisi = 0;
+    Yazar* yazarListesi = NULL;
+    Ogrenci* ogrenciListesi = NULL;
+    Kitap* kitapListesi = NULL;
+    KitapYazar* iliskiler = NULL;
+    OduncIslem* oduncIslemListesi = NULL;
+    
+    yazarlariDosyadanYukle(&yazarListesi);
+    yukle(&ogrenciListesi);
+    kitaplariDosyadanYukle(&kitapListesi);
+    kitapYazarIliskileriniDosyadanYukle(&iliskiler, &iliskiSayisi, yazarListesi);
+    oduncIslemleriDosyadanYukle(&oduncIslemListesi);
+    
+    do {
+        anaMenu();
+        scanf("%d", &secim);
+        while (getchar() != '\n');
+        
+        switch (secim) {
+            case 1:
+                ogrenciProgramDongusu(&ogrenciListesi, kitapListesi);
+                break;
+            case 2:
+                kitapProgramDongusu(&kitapListesi, &ogrenciListesi, &oduncIslemListesi, &iliskiler, &iliskiSayisi, yazarListesi);
+                break;
+            case 3:
+                yazarProgramDongusu(&yazarListesi, iliskiler, iliskiSayisi, kitapListesi);
+                break;
+            case 0:
+                printf("Program sonlandırıldı.\n");
+                break;
+            default:
+                printf("Gecersiz secim!\n");
+        }
+    } while (secim != 0);
+    temizleOgrenci(&ogrenciListesi);
+    temizleYazar(&yazarListesi);
+    temizleKitap(&kitapListesi);
+    temizleOduncIslem(&oduncIslemListesi);
+    free(iliskiler);
+    
+    return 0;
+}
+void anaMenu() {
+    printf("\nKUTUPHANE YONETIM SISTEMI\n");
+    printf("1. Ogrenci Islemleri\n");
+    printf("2. Kitap Islemleri\n");
+    printf("3. Yazar Islemleri\n");
+    printf("0. Cikis\n");
+    printf("Seciminiz: ");
+}
+Yazar* yeniYazarOlustur(int yazarID, const char* ad, const char* soyad) {
+    int i = 0;
+    Yazar* yeni = malloc(sizeof(Yazar));
+    if (yeni == NULL) {
+        return NULL;
+    }
+    yeni->yazarID = yazarID;
+    while (ad[i] != '\0' && i < 49) {
+        yeni->ad[i] = ad[i];
+        i++;
+    }
+    yeni->ad[i] = '\0';
+    i = 0;
+    while (soyad[i] != '\0' && i < 49) {
+        yeni->soyad[i] = soyad[i];
+        i++;
+    }
+    yeni->soyad[i] = '\0';
+    yeni->next = NULL;
+
+    return yeni;
+}
+Yazar* yazarBul(Yazar* head, int yazarID) {
+    Yazar* temp = head;
+    while (temp != NULL) {
+        if (temp->yazarID == yazarID) {
+            return temp;
+        }
+        temp = temp->next;
+    }
+    return NULL;
+}
+void yazarlariDosyayaKaydet(Yazar* head) {
+    FILE* file = fopen("yazarlar.csv", "w");
+    if (file == NULL) {
+        printf("UYARI! Dosya açılamadı!\n");
+        return;
+    }
+    fprintf(file,"yazarID,ad,soyad \n");
+    Yazar* temp = head;
+    while (temp != NULL) {
+        fprintf(file,"%d,%s,%s\n", temp->yazarID, temp->ad, temp->soyad);
+        temp = temp->next;
+    }
+    fclose(file);
+}
+void yazarListesiniTemizle(Yazar** head) {
+    Yazar* temp = *head;
+    Yazar* next;
+    while (temp != NULL) {
+        next = temp->next;
+        free(temp);
+        temp = next;
+    }
+    *head = NULL;
+}
+void yazarlariDosyadanYukle(Yazar** head) {
+    FILE* dosya = fopen("yazarlar.csv", "r");
+    if (dosya == NULL) {
+        printf("UYARI! Dosya bulunamadı.\n");
+        return;
+    }
+    yazarListesiniTemizle(head);
+    char baslik[256];
+    if (fgets(baslik, sizeof(baslik), dosya) == NULL) {
+        printf("Dosya boş veya hatalı format!\n");
+        fclose(dosya);
+        return;
+    }
+    char satir[256];
+    while (fgets(satir, sizeof(satir), dosya)) {
+        char* yazarID_str = strtok(satir, ",");
+        char* yazarAdi = strtok(NULL, ",");
+        char* yazarSoyadi = strtok(NULL, "\n");
+
+        if (yazarID_str && yazarAdi && yazarSoyadi) {
+            while (*yazarAdi == ' ') yazarAdi++;
+            while (*yazarSoyadi == ' ') yazarSoyadi++;
+            int yazarID = atoi(yazarID_str);
+
+            if (yazarID > 0) {
+                Yazar* yeniYazar = yeniYazarOlustur(yazarID, yazarAdi, yazarSoyadi);
+                if (yeniYazar != NULL) {
+                    if (*head == NULL) {
+                        *head = yeniYazar;
+                    } else {
+                        Yazar* onceki = NULL;
+                        Yazar* temp = *head;
+                        while (temp != NULL && temp->yazarID < yazarID) {
+                            onceki = temp;
+                            temp = temp->next;
+                        }
+                        if (onceki == NULL) {
+                            yeniYazar->next = *head;
+                            *head = yeniYazar;
+                        } else {
+                            yeniYazar->next = temp;
+                            onceki->next = yeniYazar;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fclose(dosya);
+}
+Yazar* yazarEkle(Yazar** head, const char* ad, const char* soyad) {
+    int yeniID = 1;
+    if (*head != NULL) {
+        Yazar* temp = *head;
+        while (temp->next != NULL) {
+            temp = temp->next;
+        }
+        yeniID = temp->yazarID + 1;
+    }
+    Yazar* yeniYazar = (Yazar*)malloc(sizeof(Yazar));
+    if (yeniYazar == NULL) {
+        printf("Bellek yetersiz! Yazar eklenemedi.\n");
+        return NULL;
+    }
+    yeniYazar->yazarID = yeniID;
+    strncpy(yeniYazar->ad, ad, 49);
+    yeniYazar->ad[49] = '\0';
+    strncpy(yeniYazar->soyad, soyad, 49);
+    yeniYazar->soyad[49] = '\0';
+    yeniYazar->next = NULL;
+
+    if (*head == NULL) {
+        *head = yeniYazar;
+    } else {
+        Yazar* onceki = NULL;
+        Yazar* simdiki = *head;
+        while (simdiki != NULL && simdiki->yazarID < yeniID) {
+            onceki = simdiki;
+            simdiki = simdiki->next;
+        }
+        if (onceki == NULL) {
+            yeniYazar->next = *head;
+            *head = yeniYazar;
+        } else {
+            yeniYazar->next = simdiki;
+            onceki->next = yeniYazar;
+        }
+    }
+    FILE* dosya = fopen("yazarlar.csv", "w");
+    if (dosya == NULL) {
+        printf("UYARI! Yazar bilgileri dosyaya kaydedilemedi.\n");
+        return yeniYazar;
+    }
+    fprintf(dosya, "yazarID,ad,soyad\n");
+    Yazar* temp = *head;
+    while (temp != NULL) {
+        fprintf(dosya, "%d,%s,%s\n", temp->yazarID, temp->ad, temp->soyad);
+        temp = temp->next;
+    }
+    fclose(dosya);
+    return yeniYazar;
+}
+void yazarSil(Yazar** head, int yazarID) {
+    int id;
+    char ad[50], soyad[50];
+    char satir[256];
+    if (*head == NULL) {
+        printf("UYARI! Yazar listesi boş.\n");
+        return;
+    }
+    Yazar* onceki = NULL;
+    Yazar* simdiki = *head;
+    while (simdiki != NULL && simdiki->yazarID != yazarID) {
+        onceki = simdiki;
+        simdiki = simdiki->next;
+    }
+    if (simdiki == NULL) {
+        printf("UYARI! ID=%d olan yazar bulunamadı.\n", yazarID);
+        return;
+    }
+    if (onceki == NULL) {
+        *head = simdiki->next;
+    } else {
+        onceki->next = simdiki->next;
+    }
+    free(simdiki);
+    FILE* kaynak = fopen("yazarlar.csv", "r");
+    if (kaynak == NULL) {
+        printf("UYARI! Dosya bulunamadı.\n");
+        return;
+    }
+    FILE* hedef = fopen("yazarlartemp.csv", "w");
+    if (hedef == NULL) {
+        printf("UYARI! Geçiçi dosya açılamadı.\n");
+        fclose(kaynak);
+        return;
+    }
+    if (fgets(satir, sizeof(satir), kaynak) != NULL) {
+        fprintf(hedef, "%s", satir);
+    }
+    while (fgets(satir, sizeof(satir), kaynak) != NULL) {
+        if (sscanf(satir, "%d,%[^,],%[^\n]", &id, ad, soyad) == 3) {
+            if (id == yazarID) {
+                fprintf(hedef, "-1,%s,%s\n", ad, soyad);
+            } else {
+                fprintf(hedef, "%s", satir);
+            }
+        }
+    }
+    fclose(kaynak);
+    fclose(hedef);
+    if (remove("yazarlar.csv") != 0) {
+        printf("UYARI! Eski dosya silinemedi!\n");
+    }
+    if (rename("yazarlartemp.csv", "yazarlar.csv") != 0) {
+        printf("UYARI! Geçiçi dosya yeniden adlandırılamadı!\n");
+    } else {
+        printf("Yazar başarıyla silindi.\n");
+    }
+}
+void yazarGuncelle(Yazar** head, int yazarID, const char* yeniAd, const char* yeniSoyad){
+    int i;
+    Yazar* yazar = yazarBul(*head, yazarID);
+    if (yazar == NULL) {
+        printf("Uyarı! Yazar bulunamadı.\n");
+        return;
+    }
+    for (i = 0; i < 49 && yeniAd[i] != '\0'; i++) {
+        yazar->ad[i] = yeniAd[i];
+    }
+    yazar->ad[i] = '\0';
+    for (i = 0; i < 49 && yeniSoyad[i] != '\0'; i++) {
+        yazar->soyad[i] = yeniSoyad[i];
+    }
+    yazar->soyad[i] = '\0';
+    yazarlariDosyayaKaydet(*head);
+    printf("Yazar guncellendi.\n");
+}
+void yazarBilgisiGoruntule(Yazar* baslangic, KitapYazar* iliskiler, int iliskiSayisi, Kitap* kitapListesi) {
+    char yazarAdi[50];
+    char tamAd[100];
+    printf("Yazar adını giriniz: ");
+    fgets(yazarAdi, sizeof(yazarAdi), stdin);
+    yazarAdi[strcspn(yazarAdi, "\n")] = 0;
+    Yazar* yazar = baslangic;
+    int control = 0;
+    int i;
+    int kitapSayisi;
+    int control2 = 0;
+    while (yazar != NULL) {
+        sprintf(tamAd, "%s %s", yazar->ad, yazar->soyad);
+        if (strstr(tamAd, yazarAdi) != NULL) {
+            printf("\nYazar Bilgileri:\n");
+            printf("ID: %d\n", yazar->yazarID);
+            printf("Ad: %s\n", yazar->ad);
+            printf("Soyad: %s\n", yazar->soyad);
+            printf("\nYazarın Kitapları:\n");
+            kitapSayisi = 0;
+            for (i = 0; i < iliskiSayisi; i++) {
+                if (iliskiler[i].yazarID == yazar->yazarID) {
+                    Kitap* kitap = kitapListesi;
+                    while (kitap != NULL && control2==0) {
+                        if (strcmp(kitap->isbn, iliskiler[i].isbn) == 0) {
+                            printf("Kitap: %s\n", kitap->isim);
+                            printf("ISBN: %s\n", kitap->isbn);
+                            printf("Toplam Adet: %d\n", kitap->adet);
+                            printf("------------------------------\n");
+                            kitapSayisi++;
+                            control2=1;
+                        }
+                        kitap = kitap->sonraki;
+                    }
+                }
+            }
+            if (kitapSayisi == 0) {
+                printf("Bu yazarın kitabı kütüphanemizde bulunmamaktadır.\n");
+            }
+            control = 1;
+        }
+        yazar = yazar->next;
+    }
+    if (!control) {
+        printf("Yazar bulunamadı!\n");
+    }
+}
+void yazarMenu() {
+    printf("\nYAZAR YONETIM SISTEMI(YYS)\n");
+    printf("1. Yazar Ekle\n");
+    printf("2. Yazar Sil\n");
+    printf("3. Yazar Guncelle\n");
+    printf("4. Yazar Bilgisi Görüntüle\n");
+    printf("5. Ana Menuye Don\n");
+    printf("Seciminiz: ");
+}
+int yazarGirisKontrolu(Yazar* head, int yazarID, YazarIDKontrolFonksiyonu kontrolFonksiyonu) {
+    if (yazarID <= 0) {
+        printf("Gecersiz ID!\n");
+        return 0;
+    }
+    return kontrolFonksiyonu(head, yazarID);
+}
+int yazarIDKontrol(Yazar* head, int yazarID) {
+    Yazar* yazar = yazarBul(head, yazarID);
+    if (yazar == NULL) {
+        return 0;
+    }
+    return 1;
+}
+void yazarEklemeIslemi(Yazar** head) {
+    char ad[50];
+    char soyad[50];
+    printf("Yazarın adını giriniz: ");
+    if (fgets(ad, sizeof(ad), stdin) == NULL) {
+        printf("Okuma Hatası!\n");
+        return;
+    }
+    ad[strcspn(ad, "\n")]= '\0';
+    printf("Yazarın soyadını giriniz: ");
+    if (fgets(soyad, sizeof(soyad), stdin) == NULL) {
+        printf("Okuma Hatası!\n");
+        return;
+    }
+    soyad[strcspn(soyad, "\n")]= '\0';
+    Yazar* yeniYazar = yazarEkle(head, ad, soyad);
+    if (yeniYazar == NULL) {
+        printf("Yazar eklenemedi!\n");
+    } else {
+        printf("Yazar başarıyla eklendi.\n");
+    }
+}
+void yazarSilmeIslemi(Yazar** head){
+    int yazarID;
+    printf("Silinecek Yazar ID: ");
+    if (scanf("%d", &yazarID) != 1) {
+        printf("Geçersiz ID.\n");
+        while (getchar() != '\n');
+        return;
+    }
+    getchar();
+    if (yazarGirisKontrolu(*head, yazarID, yazarIDKontrol)) {
+        yazarSil(head, yazarID);
+    }
+}
+void yazarGuncellemeIslemi(Yazar** head) {
+    int yazarID;
+    char ad[50];
+    char soyad[50];
+    printf("Güncellenecek Yazar ID'sini girin: ");
+    if (scanf("%d", &yazarID) != 1) {
+        printf("UYARI! Geçersiz ID girdiniz.\n");
+        while (getchar() != '\n');
+        return;
+    }
+    getchar();
+    if (!yazarGirisKontrolu(*head, yazarID,yazarIDKontrol)) {
+        return;
+    }
+    printf("Yeni adı girin: ");
+    if (fgets(ad, sizeof(ad), stdin) == NULL) {
+        printf("Okuma Hatası!\n");
+        return;
+    }
+    ad[strcspn(ad, "\n")]= '\0';
+    printf("Yeni soyadı girin: ");
+    if (fgets(soyad, sizeof(soyad), stdin) == NULL) {
+        printf("Okuma Hatası!\n");
+        return;
+    }
+    soyad[strcspn(soyad, "\n")] = '\0';
+    yazarGuncelle(head, yazarID, ad, soyad);
+}
+void yazarProgramDongusu(Yazar** head, KitapYazar* iliskiler, int iliskiSayisi, Kitap* kitapListesi) {
+    int secim;
+    while (1) {
+        yazarMenu();
+        if (scanf("%d", &secim) == 1) {
+            getchar();
+            switch (secim) {
+                case 1:
+                    yazarEklemeIslemi(head);
+                    break;
+                case 2:
+                    yazarSilmeIslemi(head);
+                    break;
+                case 3:
+                    yazarGuncellemeIslemi(head);
+                    break;
+                case 4:
+                    yazarBilgisiGoruntule(*head, iliskiler, iliskiSayisi, kitapListesi);
+                    break;
+                case 5:
+                    return;
+                default:
+                    printf("Geçersiz seçim!\n");
+            }
+        } else {
+            printf("Uyarı! Geçersiz seçim!\n");
+            while (getchar() != '\n');
+        }
+    }
+}
+Ogrenci* yeniOgrenciOlustur(const char* numara, const char* isim, const char* soyisim) {
+    Ogrenci* yeni = malloc(sizeof(Ogrenci));
+    if (yeni == NULL) {
+        printf("Bellek Hatası!\n");
+        return NULL;
+    }
+    strncpy(yeni->numara, numara, MAX_OGRENCI_NO);
+    yeni->numara[MAX_OGRENCI_NO - 1] = '\0';
+    strncpy(yeni->isim, isim, MAX_AD_UZUNLUK);
+    yeni->isim[MAX_AD_UZUNLUK - 1] = '\0';
+    strncpy(yeni->soyisim, soyisim, MAX_SOYAD_UZUNLUK);
+    yeni->soyisim[MAX_SOYAD_UZUNLUK - 1] = '\0';
+    yeni->puan = 100;
+    yeni->sonraki = NULL;
+    yeni->onceki = NULL;
+    return yeni;
+}
+Ogrenci* ogrenciAra(Ogrenci* baslangic, const char* numara) {
+    if (numara == NULL) {
+        printf("Uyarı! Geçersiz öğrenci numarası girildi.\n");
+        return NULL;
+    }
+    Ogrenci* temp = baslangic;
+    while (temp != NULL) {
+        if (strcmp(temp->numara, numara) == 0) {
+            return temp;
+        }
+        temp = temp->sonraki;
+    }
+    return NULL;
+}
+int numaraKontrol(Ogrenci* baslangic, const char* numara) {
+    Ogrenci* temp = baslangic;
+    int i;
+    if (numara == NULL) {
+        printf("UYARI! Ögrenci numarası boş olamaz.\n");
+        return 0;
+    }
+    if (strlen(numara) != OGRENCI_NO_UZUNLUK) {
+        printf("Uyarı! Ögrenci numarası %d haneli olmalıdır!\n", OGRENCI_NO_UZUNLUK);
+        return 0;
+    }
+    for (i=0; i < OGRENCI_NO_UZUNLUK; i++) {
+        if (!isdigit(numara[i])) {
+            printf("UYARI! Ögrenci numarası sadece rakamlardan oluşmalıdır!\n");
+            return 0;
+        }
+    }
+    while (temp != NULL) {
+        if (strcmp(temp->numara, numara) == 0) {
+            printf("UYARI! Bu ögrenci numarası hali hazırda kullanılmaktadır!\n");
+            return 0;
+        }
+        temp = temp->sonraki;
+    }
+    return 1;
+}
+int puanKontrol(int puan) {
+    if (puan < MIN_PUAN) {
+        printf("UYARI! Kütüphane puanı %d'den küçük olamaz!\n", MIN_PUAN);
+        return 0;
+    }
+    if (puan > MAX_PUAN) {
+        printf("UYARI! Kütüphane puanı %d'den büyük olamaz!\n", MAX_PUAN);
+        return 0;
+    }
+    return 1;
+}
+void kaydet(Ogrenci* baslangic) {
+    if (baslangic == NULL) {
+        printf("UYARI! Kaydedilecek liste boş.\n");
+        return;
+    }
+    FILE* dosya = fopen("Ogrenciler.csv", "w");
+    if (dosya == NULL) {
+        printf("UYARI! Ogrenciler.csv dosyası açılamadı.\n");
+        return;
+    }
+    fprintf(dosya, "numara,isim,soyisim,puan \n");
+    Ogrenci* temp = baslangic;
+    while (temp != NULL) {
+        fprintf(dosya, "%s,%s,%s,%d\n", temp->numara, temp->isim, temp->soyisim, temp->puan);
+        temp = temp->sonraki;
+    }
+    fclose(dosya);
+}
+void yukle(Ogrenci** baslangic) {
+    if (baslangic == NULL) {
+        printf("Liste hatası!\n");
+        return;
+    }
+    FILE* dosya = fopen("Ogrenciler.csv","r");
+    if (dosya == NULL) {
+        printf("UYARI! Ogrenciler.csv dosyası bulunamadı!\n");
+        return;
+    }
+    char satir[256];
+    fgets(satir, sizeof(satir), dosya);
+    while (fgets(satir, sizeof(satir), dosya)) {
+        char numara[9], isim[50], soyisim[50];
+        int puan;
+        if (sscanf(satir, "%[^,],%[^,],%[^,],%d", numara, isim, soyisim, &puan) == 4) {
+            if (!numaraKontrol(*baslangic, numara)) {
+                printf("Geçersiz numara: %s, atlandı.\n", numara);
+                continue;//baska care bulamadım
+            }
+            if (!puanKontrol(puan)) {
+                printf("Geçersiz puan (%s), varsayılan atandı.\n", numara);
+                puan = MAX_PUAN;
+            }
+            Ogrenci* yeni = yeniOgrenciOlustur(numara, isim, soyisim);
+            if (yeni != NULL) {
+                yeni->puan = puan;
+                if (*baslangic == NULL) {
+                    *baslangic = yeni;
+                } else {
+                    Ogrenci* temp = *baslangic;
+                    while (temp->sonraki != NULL) {
+                        temp = temp->sonraki;
+                    }
+                    temp->sonraki = yeni;
+                    yeni->onceki = temp;
+                }
+            }
+        } else {
+            printf("Satır hatalı, atlandı: %s", satir);
+        }
+    }
+    fclose(dosya);
+}
+Ogrenci* ekle(Ogrenci** baslangic, const char* numara, const char* isim, const char* soyisim) {
+    if (baslangic == NULL || numara == NULL || isim == NULL || soyisim == NULL) {
+        printf("HATA!\n");
+        return NULL;
+    }
+    if (!numaraKontrol(*baslangic, numara)) {
+        return NULL;
+    }
+    Ogrenci* yeni = yeniOgrenciOlustur(numara, isim, soyisim);
+    if (yeni == NULL) {
+        return NULL;
+    }
+    if (*baslangic == NULL) {
+        *baslangic = yeni;
+    } else {
+        Ogrenci* temp = *baslangic;
+        while (temp->sonraki) {
+            temp = temp->sonraki;
+        }
+        temp->sonraki = yeni;
+        yeni->onceki = temp;
+    }
+    kaydet(*baslangic);
+    return yeni;
+}
+void sil(Ogrenci** baslangic, const char* numara) {
+    char satir[256];
+    char tempnumara[9];
+    Ogrenci* ogrenci = ogrenciAra(*baslangic, numara);
+    if (ogrenci == NULL) {
+        printf("UYARI! Öğrenci bulunamadı!\n");
+        return;
+    }
+    if (ogrenci->onceki != NULL)
+        ogrenci->onceki->sonraki = ogrenci->sonraki;
+    else
+        *baslangic = ogrenci->sonraki;
+
+    if (ogrenci->sonraki != NULL)
+        ogrenci->sonraki->onceki = ogrenci->onceki;
+
+    free(ogrenci);
+    FILE* dosya = fopen("Ogrenciler.csv", "r");
+    if (dosya == NULL) {
+        perror("Dosya açılamadı");
+        return;
+    }
+    FILE* tempDosya = fopen("temp.csv", "w");
+    if (tempDosya == NULL) {
+        perror("Geçici dosya oluşturulamadı");
+        fclose(dosya);
+        return;
+    }
+    if (fgets(satir, sizeof(satir), dosya))
+        fprintf(tempDosya, "%s", satir); 
+
+    while (fgets(satir, sizeof(satir), dosya)) {
+        if (sscanf(satir, "%8[^,],", tempnumara) == 1) {
+            if (strcmp(tempnumara, numara) != 0)
+                fprintf(tempDosya, "%s", satir);
+        }
+    }
+    fclose(dosya);
+    fclose(tempDosya);
+    remove("Ogrenciler.csv");
+    rename("temp.csv", "Ogrenciler.csv");
+
+    printf("Öğrenci silindi.\n");
+}
+void guncelle(Ogrenci** baslangic, const char* numara, const char* yeniIsim, const char* yeniSoyisim) {
+    Ogrenci* ogrenci = ogrenciAra(*baslangic, numara);
+    if (ogrenci == NULL) {
+        printf("Ögrenci bulunamadı!\n");
+        return;
+    }
+    strncpy(ogrenci->isim, yeniIsim, MAX_AD_UZUNLUK);
+    ogrenci->isim[MAX_AD_UZUNLUK] = '\0';
+    strncpy(ogrenci->soyisim, yeniSoyisim, MAX_SOYAD_UZUNLUK);
+    ogrenci->soyisim[MAX_SOYAD_UZUNLUK] = '\0';
+
+    kaydet(*baslangic);
+    printf("Ögrenci güncellendi.\n");
+}
+void listele(Ogrenci* baslangic) {
+    if (baslangic == NULL) {
+        printf("Liste bos!\n");
+        return;
+    }
+    printf("\n    OGRENCI LISTESI     \n");
+    printf("\n");
+    printf("Numara  Isim     Soyisim  Puan\n");
+    printf("-----------------------------------\n");
+    Ogrenci* temp = baslangic;
+    while (temp != NULL) {
+        printf("%-7s %-8s %-8s %d\n", temp->numara, temp->isim, temp->soyisim, temp->puan);
+        temp = temp->sonraki;
+    }
+    printf("-----------------------------------\n");
+}
