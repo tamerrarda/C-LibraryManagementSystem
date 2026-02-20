@@ -825,3 +825,339 @@ void listele(Ogrenci* baslangic) {
     }
     printf("-----------------------------------\n");
 }
+void ogrenciMenu() {
+    printf("\nOGRENCI YONETIM SISTEMI(OYS)\n");
+    printf("1. Ögrenci Ekle\n");
+    printf("2. Ögrenci Sil\n");
+    printf("3. Ögrenci Guncelle\n");
+    printf("4. Ögrenci Bilgisi Görüntüle\n");
+    printf("5. Kitap Teslim Etmemiş Öğrencileri Listele\n");
+    printf("6. Cezalı Öğrencileri Listele\n");
+    printf("7. Tüm Öğrencileri Listele\n");
+    printf("8. Kitap Ödünç Al/Teslim Et\n");
+    printf("9. Ana Menuye Dön\n");
+    printf("Seciminiz: ");
+}
+void ogrenciEklemeIslemi(Ogrenci** baslangic) {
+    char numara[9], isim[50], soyisim[50];
+    printf("Ögrenci No (8 haneli): ");
+    scanf("%8s", numara);
+    while (getchar() != '\n'); 
+    
+    printf("Ögrenci Adı: ");
+    scanf("%49s", isim);
+    while (getchar() != '\n'); 
+    
+    printf("Ögrenci Soyadı: ");
+    scanf("%49s", soyisim);
+    while (getchar() != '\n'); 
+    if (strlen(isim) == 0 || strlen(soyisim) == 0) {
+        printf("UYARI! İsim ya da soyisim boş olamaz.\n");
+        return;
+    }
+    Ogrenci* yeni = ekle(baslangic, numara, isim, soyisim);
+    if (yeni != NULL) {
+        printf("Ögrenci eklendi.\n");
+    } else {
+        printf("UYARI! Ögrenci eklenemedi!\n");
+    }
+}
+void ogrenciSilmeIslemi(Ogrenci** baslangic) {
+    char numara[9];
+    printf("Silinecek Ögrenci No: ");
+    if (fgets(numara, sizeof(numara), stdin) == NULL) {
+        printf("OKUMA HATASI.\n");
+        return;
+    }
+    numara[strcspn(numara, "\n")] = 0;
+    sil(baslangic, numara);
+}
+void ogrenciGuncellemeIslemi(Ogrenci** baslangic) {
+    char numara[9], isim[50], soyisim[50];
+
+    printf("Güncellenecek Ögrenci No: ");
+    scanf("%8s", numara);
+    while (getchar() != '\n'); 
+    printf("Yeni Ad: ");
+    scanf("%49s", isim);
+    while (getchar() != '\n'); 
+    printf("Yeni Soyad: ");
+    scanf("%49s", soyisim);
+    while (getchar() != '\n'); 
+    if (strlen(isim) == 0 || strlen(soyisim) == 0) {
+        printf("OKUMA HATASI.\n");
+        return;
+    }
+    guncelle(baslangic, numara, isim, soyisim);
+}
+void ogrenciBilgisiGoruntule(Ogrenci* baslangic, Kitap* kitapListesi) {
+    char arama[50];
+    int secim;
+
+    printf("Arama yapmak istediğiniz bilgiyi seçin:\n");
+    printf("1. Öğrenci Numarası\n");
+    printf("2. Öğrenci Adı\n");
+    printf("Seciminiz: ");
+    scanf("%d", &secim);
+    while (getchar() != '\n');  
+    printf("Arama değerini girin: ");
+    if (secim == 1) {
+        scanf("%8s", arama);
+        while (getchar() != '\n'); 
+    } else {
+        if (fgets(arama, sizeof(arama), stdin) != NULL) {
+            arama[strcspn(arama, "\n")] = 0;
+        }
+    }
+    Ogrenci* ogrenci = NULL;
+    if (secim == 1) {
+        ogrenci = ogrenciAra(baslangic, arama);
+    } else {
+        Ogrenci* temp = baslangic;
+        int ctrl= 0;
+        while (temp != NULL && !ctrl) {
+            char tamAd[100];
+            snprintf(tamAd, sizeof(tamAd), "%s %s", temp->isim, temp->soyisim);
+            if (strstr(tamAd, arama) != NULL) {
+                ogrenci = temp;
+                ctrl = 1;
+            } else {
+                temp = temp->sonraki;
+            }
+        }
+    }
+    if (ogrenci == NULL) {
+        printf("Öğrenci bulunamadı!\n");
+        return;
+    }
+    printf("\nÖğrenci Bilgileri:\n");
+    printf("Numara: %s\n", ogrenci->numara);
+    printf("Ad: %s\n", ogrenci->isim);
+    printf("Soyad: %s\n", ogrenci->soyisim);
+    printf("Kütüphane Puanı: %d\n", ogrenci->puan);
+    printf("\nKitap Hareketleri\n");
+    Kitap* kitap = kitapListesi;
+    int kitapSayisi = 0;
+
+    while (kitap != NULL) {
+        KitapOrnegi* ornek = kitap->ornekler;
+        while (ornek != NULL) {
+            if (strcmp(ornek->oduncDurumu, ogrenci->numara) == 0) {
+                printf("Kitap: %s\n", kitap->isim);
+                printf("ISBN: %s\n", kitap->isbn);
+                printf("Etiket No: %s\n", ornek->etiketNo);
+                printf("Ödünç Alma Tarihi: %s\n", ornek->oduncAlmaTarihi);
+                printf("İade Tarihi: %s\n", ornek->iadeTarihi);
+                printf("------------------------\n");
+                kitapSayisi++;
+            }
+            ornek = ornek->sonraki;
+        }
+        kitap = kitap->sonraki;
+    }
+    if (kitapSayisi == 0) {
+        printf("Öğrencinin ödünç aldığı kitap bulunmamaktadır.\n");
+    }
+}
+void teslimEtmemisOgrencileriListele(Ogrenci* baslangic, Kitap* kitapListesi){
+    printf("\nKitap Teslim Etmemiş Öğrenciler\n");
+    printf("-----------------------------------\n");
+    Ogrenci* ogrenci = baslangic;
+    int control = 0;
+    int control2 = 0;
+    while (ogrenci != NULL) {
+        control=0;
+        Kitap* kitap = kitapListesi;
+        while (kitap != NULL && control == 0) {
+            KitapOrnegi* ornek = kitap->ornekler;
+            while (ornek != NULL && control == 0) {
+                if (strcmp(ornek->oduncDurumu, ogrenci->numara) == 0) {
+                    control = 1;
+                } else {
+                    ornek = ornek->sonraki;
+                }
+            }
+            if (control == 0) {
+                kitap = kitap->sonraki;
+            }
+        }
+        if (control == 1){
+            printf("Numara: %s\n", ogrenci->numara);
+            printf("Ad: %s\n", ogrenci->isim);
+            printf("Soyad: %s\n", ogrenci->soyisim);
+            printf("Kütüphane Puanı: %d\n", ogrenci->puan);
+            printf("------------------------\n");
+            control2 = 1;
+        }
+        ogrenci = ogrenci->sonraki;
+    }
+ if (control2 == 0) {
+        printf("Teslim edilmemiş kitabı olan öğrenci bulunmamaktadır.\n");
+    }
+}    
+void cezaliOgrencileriListele(Ogrenci* baslangic) {
+    printf("\nCezalı Öğrenciler\n");
+    printf("----------------------------\n");
+    Ogrenci* ogrenci = baslangic;
+    int control = 0;
+    while (ogrenci != NULL) {
+        if (ogrenci->puan < 0) {
+            printf("Numara: %s\n", ogrenci->numara);
+            printf("Ad: %s\n", ogrenci->isim);
+            printf("Soyad: %s\n", ogrenci->soyisim);
+            printf("Kütüphane Puanı: %d\n", ogrenci->puan);
+            printf("----------------------------\n");
+            control = 1;
+        }
+        ogrenci = ogrenci->sonraki;
+    }
+    if (!control) {
+        printf("Cezalı öğrenci bulunmamaktadır.\n");
+    }
+}
+void ogrenciProgramDongusu(Ogrenci** baslangic, Kitap* kitapListesi) {
+    int secim;
+    OduncIslem* oduncIslemListesi = NULL; 
+    while (1) {
+        ogrenciMenu();
+        if (scanf("%d", &secim) == 1) {
+            getchar(); 
+            switch (secim) {
+                case 1:
+                    ogrenciEklemeIslemi(baslangic);
+                    break;
+                case 2:
+                    ogrenciSilmeIslemi(baslangic);
+                    break;
+                case 3:
+                    ogrenciGuncellemeIslemi(baslangic);
+                    break;
+                case 4:
+                    ogrenciBilgisiGoruntule(*baslangic, kitapListesi);
+                    break;
+                case 5:
+                    teslimEtmemisOgrencileriListele(*baslangic, kitapListesi);
+                    break;
+                case 6:
+                    cezaliOgrencileriListele(*baslangic);
+                    break;
+                case 7:
+                    listele(*baslangic);
+                    break;
+                case 8:
+                    printf("1. Kitap Ödünç Al\n");
+                    printf("2. Kitap İade Et\n");
+                    printf("Seçiminiz: ");
+                    int altSecim;
+                    scanf("%d", &altSecim);
+                    while (getchar() != '\n');
+                    
+                    if (altSecim == 1) {
+                        kitapOduncAl(&kitapListesi, baslangic, &oduncIslemListesi);
+                    } else if (altSecim == 2) {
+                        kitapIadeEt(&kitapListesi, baslangic, &oduncIslemListesi);
+                    } else {
+                        printf("Geçersiz seçim!\n");
+                    }
+                    break;
+                case 9:
+                    temizleOduncIslem(&oduncIslemListesi); 
+                    return;
+                default:
+                    printf("Geçersiz seçim!\n");
+            }
+        } else {
+            printf("Geçersiz seçim!\n");
+            while (getchar() != '\n');
+        }
+    }
+}
+Kitap* yeniKitap(char* isim, char* isbn, int adet) {
+    Kitap* yeni = malloc(sizeof(Kitap));
+    if (yeni == NULL) {
+        printf("Bellek hatası!\n");
+        return NULL;
+    }
+    strncpy(yeni->isim, isim, 49);
+    yeni->isim[49] = '\0';
+    
+    strncpy(yeni->isbn, isbn, 13);
+    yeni->isbn[13] = '\0';
+    yeni->adet = adet;
+    yeni->sonraki = NULL;
+    yeni->ornekler = NULL;
+    return yeni;
+}
+KitapOrnegi* yeniOrnek(char* isbn, int sira) {
+    KitapOrnegi* yeni = malloc(sizeof(KitapOrnegi));
+    if (yeni == NULL) {
+        printf("Bellek hatası!\n");
+        return NULL;
+    }
+    sprintf(yeni->etiketNo, "%s_%d", isbn, sira);
+    strcpy(yeni->oduncDurumu, "RAFTA");
+    strcpy(yeni->oduncAlmaTarihi, "");
+    strcpy(yeni->iadeTarihi, "");
+    yeni->sonraki = NULL;
+    return yeni;
+}
+void ornekleriOlustur(Kitap* kitap) {
+    int i;
+    for (i = 1; i <= kitap->adet; i++) {
+        KitapOrnegi* yeni = yeniOrnek(kitap->isbn, i);
+        if (yeni == NULL) {
+            printf("Bellek hatası!");
+            return;
+        }
+        if (kitap->ornekler == NULL) {
+            kitap->ornekler = yeni;
+        } else {
+            KitapOrnegi* temp = kitap->ornekler;
+            while (temp->sonraki != NULL) {
+                temp = temp->sonraki;
+            }
+            temp->sonraki = yeni;
+        }
+    }
+}
+void ornekleriTemizle(KitapOrnegi** baslangic) {
+    KitapOrnegi* temp = *baslangic;
+    while (temp != NULL) {
+        KitapOrnegi* next = temp->sonraki;
+        free(temp);
+        temp = next;
+    }
+    *baslangic = NULL;
+}
+void kitapListesiniTemizle(Kitap** baslangic) {
+    Kitap* temp = *baslangic;
+    while (temp != NULL) {
+        Kitap* next = temp->sonraki;
+        ornekleriTemizle(&(temp->ornekler));
+        free(temp);
+        temp = next;
+    }
+    *baslangic = NULL;
+}
+int isbnKontrol(Kitap* baslangic, const char* isbn) {
+    int i;
+    Kitap* temp = baslangic;
+    if (strlen(isbn) != 13) {
+        printf("ISBN 13 haneli olmalıdır!\n");
+        return 0;
+    }
+    for (i = 0; i < 13; i++) {
+        if (!isdigit(isbn[i])) {
+            printf("ISBN sadece rakamlardan oluşmalıdır!\n");
+            return 0;
+        }
+    }
+    while (temp != NULL) {
+        if (strcmp(temp->isbn, isbn) == 0) {
+            printf("Bu ISBN hali hazırda kullanılmaktadır.\n");
+            return 0;
+        }
+        temp = temp->sonraki;
+    }
+    return 1;
+}
