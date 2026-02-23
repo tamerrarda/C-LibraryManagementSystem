@@ -1161,3 +1161,184 @@ int isbnKontrol(Kitap* baslangic, const char* isbn) {
     }
     return 1;
 }
+void kitaplariDosyayaKaydet(Kitap* baslangic) {
+    Kitap* kitap = baslangic;
+    if (baslangic == NULL) {
+        printf("UYARI! Liste boş!\n");
+        return;
+    }
+    FILE* dosya = fopen("Kitaplar.csv", "w");
+    if (dosya == NULL) {
+        printf("UYARI! Kitaplar.csv dosyası açılamadı!\n");
+        return;
+    }
+    fprintf(dosya, "isim,isbn,adet,etiketNo,oduncDurumu,oduncAlmaTarihi,iadeTarihi\n");
+    while (kitap) {
+        KitapOrnegi* ornek = kitap->ornekler;
+        while (ornek) {
+            fprintf(dosya, "%s,%s,%d,%s,%s,%s,%s\n",kitap->isim,kitap->isbn,kitap->adet,ornek->etiketNo,ornek->oduncDurumu,ornek->oduncAlmaTarihi,ornek->iadeTarihi);
+            ornek = ornek->sonraki;
+        }
+        kitap = kitap->sonraki;
+    }
+    fclose(dosya);
+}
+void kitaplariDosyadanYukle(Kitap** baslangic) {
+    int control;
+    char isim[100], isbn[14], etiketNo[20], oduncDurumu[20], oduncAlmaTarihi[11], iadeTarihi[11];
+    int adet;
+    FILE* dosya = fopen("Kitaplar.csv", "r");
+    if (dosya == NULL) {
+        printf("UYARI! Kitaplar.csv dosyası bulunamadı!\n");
+        return;
+    }
+    kitapListesiniTemizle(baslangic);
+    char satir[256];
+    if (fgets(satir, sizeof(satir), dosya) == NULL) {
+        printf("UYARI! Dosya boş!\n");
+        fclose(dosya);
+        return;
+    }
+    while (fgets(satir, sizeof(satir), dosya)) {
+        if (sscanf(satir, "%[^,],%[^,],%d,%[^,],%[^,],%[^,],%[^\n]",isim, isbn, &adet, etiketNo, oduncDurumu, oduncAlmaTarihi, iadeTarihi) == 7){
+            Kitap* mevcutKitap = NULL;
+            Kitap* temp = *baslangic;
+            while (temp && mevcutKitap == NULL) {
+                if (strcmp(temp->isbn, isbn) == 0) {
+                    mevcutKitap = temp;
+                }
+                temp = temp->sonraki;
+            }
+            if (mevcutKitap == NULL) {
+                mevcutKitap = yeniKitap(isim, isbn, adet);
+                if (mevcutKitap) {
+                    if (*baslangic == NULL) {
+                        *baslangic = mevcutKitap;
+                    } else {
+                        Kitap* temp = *baslangic;
+                        while (temp->sonraki) {
+                            temp = temp->sonraki;
+                        }
+                        temp->sonraki = mevcutKitap;
+                    }
+                    ornekleriOlustur(mevcutKitap);
+                }
+            }
+            if (mevcutKitap) {
+                KitapOrnegi* ornek = mevcutKitap->ornekler;
+                control = 0;
+                while (ornek && !control) {
+                    if (strcmp(ornek->etiketNo, etiketNo) == 0) {
+                        strcpy(ornek->oduncDurumu, oduncDurumu);
+                        strcpy(ornek->oduncAlmaTarihi, oduncAlmaTarihi);
+                        strcpy(ornek->iadeTarihi, iadeTarihi);
+                        control = 1;
+                    }
+                    ornek = ornek->sonraki;
+                }
+            }
+        }
+    }
+    fclose(dosya);
+}
+void kitapEkle(Kitap** baslangic) {
+    char isim[50], isbn[14];
+    int adet;
+    printf("Kitap adı: ");
+    scanf(" %[^\n]", isim);  
+    while (getchar() != '\n');
+    printf("ISBN (13 haneli): ");
+    scanf("%13s", isbn);
+    while (getchar() != '\n');
+    printf("Adet: ");
+    scanf("%d", &adet);
+    while (getchar() != '\n');
+    if (!isbnKontrol(*baslangic, isbn)) {
+        return;
+    }
+    Kitap* yeni = yeniKitap(isim, isbn, adet);
+    ornekleriOlustur(yeni);
+    if (*baslangic == NULL) {
+        *baslangic = yeni;
+    } else {
+        Kitap* temp = *baslangic;
+        while (temp->sonraki != NULL) {
+            temp = temp->sonraki;
+        }
+        temp->sonraki = yeni;
+    }
+    kitaplariDosyayaKaydet(*baslangic);
+    printf("Kitap eklendi!\n");
+}
+void kitapSil(Kitap** baslangic) {
+    Kitap* temp = *baslangic;
+    Kitap* onceki = NULL;
+    if (*baslangic == NULL) {
+        printf("UYARI! Liste boş!\n");
+        return;
+    }
+    char isbn[14];
+    printf("Silinecek kitabın ISBN : ");
+    scanf("%s", isbn);
+    while (getchar() != '\n');
+    
+    while (temp != NULL && strcmp(temp->isbn, isbn) != 0) {
+        onceki = temp;
+        temp = temp->sonraki;
+    }
+    if (temp == NULL) {
+        printf("UYARI! Kitap bulunamadı!\n");
+        return;
+    }
+    if (onceki == NULL) {
+        *baslangic = temp->sonraki;
+    } else {
+        onceki->sonraki = temp->sonraki;
+    }
+    ornekleriTemizle(&(temp->ornekler));
+    free(temp);
+    if (*baslangic == NULL) {
+        FILE* dosya = fopen("Kitaplar.csv", "w");
+        if (dosya != NULL) {
+            fprintf(dosya, "isim,isbn,adet,etiketNo,oduncDurumu,oduncAlmaTarihi,iadeTarihi\n");
+            fclose(dosya);
+        }
+    } else {
+        kitaplariDosyayaKaydet(*baslangic);
+    }
+    printf("Kitap silindi!\n");
+}
+void kitapGuncelle(Kitap** baslangic){
+    Kitap* temp = *baslangic;
+    char isbn[14], yeniIsim[50];
+    int yeniAdet;
+    if (*baslangic == NULL) {
+        printf("UYARI! Liste boş.\n");
+        return;
+    }
+    printf("Güncellenecek kitabin ISBN: ");
+    scanf("%s", isbn);
+    while (getchar() != '\n');
+    while (temp != NULL && strcmp(temp->isbn, isbn) != 0) {
+        temp = temp->sonraki;
+    }
+    if (temp == NULL) {
+        printf("Kitap bulunamadı!\n");
+        return;
+    }
+    printf("Yeni isim: ");
+    fgets(yeniIsim, sizeof(yeniIsim), stdin);
+    yeniIsim[strcspn(yeniIsim, "\n")] = 0;
+    
+    printf("Yeni adet: ");
+    scanf("%d", &yeniAdet);
+    while (getchar() != '\n');
+    
+    strncpy(temp->isim, yeniIsim, 49);
+    temp->isim[49] = '\0';
+    temp->adet = yeniAdet;
+    ornekleriTemizle(&(temp->ornekler));
+    ornekleriOlustur(temp);
+    kitaplariDosyayaKaydet(*baslangic);
+    printf("Kitap güncellendi.\n");
+}
