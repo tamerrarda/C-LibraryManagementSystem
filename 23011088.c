@@ -1342,3 +1342,295 @@ void kitapGuncelle(Kitap** baslangic){
     kitaplariDosyayaKaydet(*baslangic);
     printf("Kitap güncellendi.\n");
 }
+int ogrenciOduncKontrol(Kitap* baslangic, const char* ogrenciNo){
+    int kitapSayisi = 0;
+    Kitap* kitap = baslangic;
+    while (kitap != NULL) {
+        KitapOrnegi* ornek = kitap->ornekler;
+        while (ornek != NULL) {
+            if (strcmp(ornek->oduncDurumu, ogrenciNo) == 0) {
+                kitapSayisi++;
+            }
+            ornek = ornek->sonraki;
+        }
+        kitap = kitap->sonraki;
+    }
+    return kitapSayisi;
+}
+int ayniKitapKontrol(Kitap* kitap, const char* ogrenciNo){
+    KitapOrnegi* ornek = kitap->ornekler;
+    while (ornek != NULL) {
+        if (strcmp(ornek->oduncDurumu, ogrenciNo)== 0) {
+            return 1;
+        }
+        ornek = ornek->sonraki;
+    }
+    return 0;
+}
+void bugununTarihiniAl(char* tarih) {
+    time_t t = time(NULL);
+    struct tm* tm = localtime(&t);
+    sprintf(tarih, "%02d/%02d/%04d", tm->tm_mday, tm->tm_mon + 1, tm->tm_year + 1900);
+}
+int gunFarkiHesapla(const char* tarih1, const char* tarih2) {
+    int gun1, ay1, yil1;
+    int gun2, ay2, yil2;
+    sscanf(tarih1, "%d/%d/%d", &gun1, &ay1, &yil1);
+    sscanf(tarih2, "%d/%d/%d", &gun2, &ay2, &yil2);
+
+    struct tm tm1 = {0}, tm2 = {0};
+    tm1.tm_year = yil1 - 1900;
+    tm1.tm_mon = ay1 - 1;
+    tm1.tm_mday = gun1;
+
+    tm2.tm_year = yil2 - 1900;
+    tm2.tm_mon = ay2 - 1;
+    tm2.tm_mday = gun2;
+
+    time_t t1 = mktime(&tm1);
+    time_t t2 = mktime(&tm2);
+    return (int)(difftime(t1, t2) / (60 * 60 * 24));
+}
+void kitapOduncAl(Kitap** baslangic, Ogrenci** ogrenciListesi, OduncIslem** oduncIslemListesi) {
+    if (*baslangic == NULL) {
+        printf("UYARI! Liste boş!\n");
+        return;
+    }
+    char isbn[14], ogrenciNo[9];
+    printf("Ödünç alınacak kitabın ISBN : ");
+    scanf("%s", isbn);
+    while (getchar() != '\n');
+    printf("Ögrenci numarası: ");
+    scanf("%s", ogrenciNo);
+    while (getchar() != '\n');
+    Ogrenci* ogrenci = ogrenciAra(*ogrenciListesi, ogrenciNo);
+
+    if (strlen(ogrenciNo) != 8) {
+        printf("Ögrenci numarasi 8 haneli olmalıdır!\n");
+        return;
+    }
+    if (ogrenci == NULL) {
+        printf("Bbu numara ile kayıtlı öğrenci bulunmamaktadır.\n");
+        return;
+    }
+    if (ogrenci->puan < 0) {
+        printf("Bu öğrencinin kütüphane puanı 0'dan düşük olduğu için daha fazla hizmet alamaz.\n");
+        return;
+    }
+    Kitap* kitap = *baslangic;
+    while (kitap != NULL && strcmp(kitap->isbn, isbn) != 0) {
+        kitap = kitap->sonraki;
+    }
+    if (kitap == NULL) {
+        printf("Bu ISBN'ye sahip kayıtlı kitap bulunamadı!\n");
+        return;
+    }
+    if (ogrenciOduncKontrol(*baslangic, ogrenciNo) >= 3) {
+        printf("Ögrenci aynı anda en fazla 3 tane kitap ödünc alabilir.\n");
+        return;
+    }
+    if (ayniKitapKontrol(kitap, ogrenciNo)) {
+        printf("Öğrenci bu kitabı zaten ödünç almış.\n");
+        return;
+    }
+    KitapOrnegi* ornek = kitap->ornekler;
+    while (ornek != NULL) {
+        if (strcmp(ornek->oduncDurumu, "RAFTA") == 0) {
+            strcpy(ornek->oduncDurumu, ogrenciNo);
+            bugununTarihiniAl(ornek->oduncAlmaTarihi);
+            strcpy(ornek->iadeTarihi, "");
+            OduncIslem* yeniIslem = (OduncIslem*)malloc(sizeof(OduncIslem));
+            if (yeniIslem != NULL) {
+                strcpy(yeniIslem->ogrenciNo, ogrenciNo);
+                strcpy(yeniIslem->etiketNo, ornek->etiketNo);
+                yeniIslem->islemTuru = 0;
+                strcpy(yeniIslem->tarih, ornek->oduncAlmaTarihi);
+                yeniIslem->sonraki = *oduncIslemListesi;
+                *oduncIslemListesi = yeniIslem;
+                oduncIslemleriDosyayaKaydet(*oduncIslemListesi);
+            }
+            kitaplariDosyayaKaydet(*baslangic);
+            printf("Kitap ödünç alındı. Son iade tarihi 14 gün sonra\n");
+            return;
+        }
+        ornek = ornek->sonraki;
+    }
+    printf("Kitabın tüm örnekleri ödünç alınmış durumdadır.Rafta şuanlık bu kitaptan bulunmamaktadır.\n");
+}
+void kitapIadeEt(Kitap** baslangic, Ogrenci** ogrenciListesi, OduncIslem** oduncIslemListesi){
+    if (*baslangic == NULL) {
+        printf("UYARI! Liste boş!\n");
+        return;
+    }
+    char isbn[14], ogrenciNo[9];
+    printf("Iade edilecek kitabin ISBN : ");
+    scanf("%s", isbn);
+    while (getchar() != '\n');
+
+    printf("Ögrenci numarasi:");
+    scanf("%s", ogrenciNo);
+    while (getchar() != '\n');
+    Ogrenci* ogrenci = ogrenciAra(*ogrenciListesi, ogrenciNo);
+    if (ogrenci == NULL) {
+        printf("UYARI! Bu numara ile kayıtlı öğrenci bulunmamaktadır.\n");
+        return;
+    }
+    Kitap* kitap = *baslangic;
+    while (kitap != NULL && strcmp(kitap->isbn, isbn) != 0) {
+        kitap = kitap->sonraki;
+    }
+
+    if (kitap == NULL) {
+        printf("UYARI! Bu ISBN'ye sahip kayıtlı kitap bulunamadı.\n");
+        return;
+    }
+    KitapOrnegi* ornek = kitap->ornekler;
+    while (ornek != NULL) {
+        if (strcmp(ornek->oduncDurumu, ogrenciNo) == 0) {
+            char bugun[11];
+            bugununTarihiniAl(bugun);
+
+            int gunFarki = gunFarkiHesapla(ornek->oduncAlmaTarihi, bugun);
+            if (gunFarki > 14){
+                printf("UYARI! Kitabın son iade tarihinin üzerinden %d gün geçmiştir.\n", gunFarki - 14);
+                ogrenci->puan -= 10;
+                if (ogrenci->puan < 0) ogrenci->puan = 0;
+                printf("İade tarihi gecikme cezası: -10 puan\n");
+                printf("Ögrencinin yeni kütüphane puanı: %d\n", ogrenci->puan);
+                kaydet(*ogrenciListesi);
+            }
+            strcpy(ornek->oduncDurumu, "RAFTA");
+            strcpy(ornek->iadeTarihi, bugun);
+            OduncIslem* yeniIslem = (OduncIslem*)malloc(sizeof(OduncIslem));
+            if (yeniIslem != NULL){
+                strcpy(yeniIslem->ogrenciNo, ogrenciNo);
+                strcpy(yeniIslem->etiketNo, ornek->etiketNo);
+                yeniIslem->islemTuru = 1;
+                strcpy(yeniIslem->tarih, bugun);
+                yeniIslem->sonraki = *oduncIslemListesi;
+                *oduncIslemListesi = yeniIslem;
+                oduncIslemleriDosyayaKaydet(*oduncIslemListesi);
+            }
+            kitaplariDosyayaKaydet(*baslangic);
+            printf("Kitap iade edildi!\n");
+            return;
+        }
+        ornek = ornek->sonraki;
+    }
+    printf("Bu öğrenci ödünç kitap almamıştır.\n");
+}
+void kitapBilgisiGoruntule(Kitap* baslangic, KitapYazar* iliskiler, int iliskiSayisi, Yazar* yazarListesi) {
+    Kitap* kitap = baslangic;
+    char kitapAdi[50];
+    int control = 0;
+    int i;
+    printf("Kitap adını giriniz: ");
+    fgets(kitapAdi, sizeof(kitapAdi), stdin);
+    kitapAdi[strcspn(kitapAdi, "\n")] = 0;
+    while (kitap != NULL) {
+        if (strstr(kitap->isim, kitapAdi) != NULL) {
+            printf("\nKitap Bilgileri:\n");
+            printf("Ad: %s\n", kitap->isim);
+            printf("ISBN: %s\n", kitap->isbn);
+            printf("Toplam Adet: %d\n", kitap->adet);
+            printf("\nYazarlar:\n");
+            for (i = 0; i < iliskiSayisi; i++) {
+                if (strcmp(iliskiler[i].isbn, kitap->isbn) == 0) {
+                    Yazar* yazar = yazarBul(yazarListesi, iliskiler[i].yazarID);
+                    if (yazar != NULL) {
+                        printf("- %s %s\n", yazar->ad, yazar->soyad);
+                    }
+                }
+            }
+            printf("\nKitap Örnekleri:\n");
+            KitapOrnegi* ornek = kitap->ornekler;
+            while (ornek != NULL) {
+                printf("Etiket No: %s\n", ornek->etiketNo);
+                printf("Durum: %s\n", ornek->oduncDurumu);
+                if (strcmp(ornek->oduncDurumu, "RAFTA") != 0) {
+                    printf("Ödünç Alma Tarihi: %s\n", ornek->oduncAlmaTarihi);
+                    printf("İade Tarihi: %s\n", ornek->iadeTarihi);
+                }
+                printf("----------------------------\n");
+                ornek = ornek->sonraki;
+            }
+            control = 1;
+        }
+        kitap = kitap->sonraki;
+    }
+    if (!control) {
+        printf("UYARI! Kitap bulunamadı.\n");
+    }
+}
+void raftakiKitaplariListele(Kitap* baslangic) {
+    Kitap* kitap = baslangic;
+    int control = 0;
+    int rafcontrol=0;
+    int control2=0;
+    printf("\nRaftaki Kitaplar\n");
+    printf("------------------------\n");
+    while (kitap != NULL) {
+        KitapOrnegi* ornek = kitap->ornekler;
+        rafcontrol = 0;
+        control2=0;
+        while (ornek != NULL && control2==0) {
+            if (strcmp(ornek->oduncDurumu, "RAFTA") == 0) {
+                rafcontrol = 1;
+                control2=1;
+            }
+            ornek = ornek->sonraki;
+        }
+        if (rafcontrol) {
+            printf("Kitap: %s\n", kitap->isim);
+            printf("ISBN: %s\n", kitap->isbn);
+            printf("Raftaki Örnek Sayısı: ");
+            int raftaSayisi = 0;
+            ornek = kitap->ornekler;
+            while (ornek != NULL) {
+                if (strcmp(ornek->oduncDurumu, "RAFTA") == 0) {
+                    raftaSayisi++;
+                }
+                ornek = ornek->sonraki;
+            }
+            printf("%d\n", raftaSayisi);
+            printf("------------------------\n");
+            control= 1;
+        }
+        kitap = kitap->sonraki;
+    }
+    if (!control) {
+        printf("Rafta kitap bulunmamaktadır.\n");
+    }
+}
+void gecikmeliKitaplariListele(Kitap* baslangic, Ogrenci* ogrenciListesi) {
+    Kitap* kitap = baslangic;
+    int control = 0;
+    int gunFarki;
+    printf("\nZamanında Teslim Edilmeyen Kitaplar\n");
+    printf("\n");
+    char bugun[11];
+    bugununTarihiniAl(bugun);
+    while (kitap != NULL) {
+        KitapOrnegi* ornek = kitap->ornekler;
+        while (ornek != NULL) {
+            if (strcmp(ornek->oduncDurumu, "RAFTA") != 0) {
+                 gunFarki = gunFarkiHesapla(ornek->oduncAlmaTarihi, bugun);
+                if (gunFarki > 14) {
+                    printf("Kitap: %s\n", kitap->isim);
+                    printf("ISBN: %s\n", kitap->isbn);
+                    printf("Etiket No: %s\n", ornek->etiketNo);
+                    printf("Ödünç Alan Öğrenci: %s\n", ornek->oduncDurumu);
+                    printf("Ödünç Alma Tarihi: %s\n", ornek->oduncAlmaTarihi);
+                    printf("Gecikme Süresi: %d gün\n", gunFarki - 14);
+                    printf("--------------------------------------\n");
+                    control = 1;
+                }
+            }
+            ornek = ornek->sonraki;
+        }
+        kitap = kitap->sonraki;
+    }
+    if (!control) {
+        printf("Gecikmeli kitap bulunmamaktadır.\n");
+    }
+}
