@@ -1389,7 +1389,7 @@ int gunFarkiHesapla(const char* tarih1, const char* tarih2) {
 
     time_t t1 = mktime(&tm1);
     time_t t2 = mktime(&tm2);
-    return (int)(difftime(t1, t2) / (60 * 60 * 24));
+    return (int)(difftime(t2, t1) / (60 * 60 * 24));
 }
 void kitapOduncAl(Kitap** baslangic, Ogrenci** ogrenciListesi, OduncIslem** oduncIslemListesi) {
     if (*baslangic == NULL) {
