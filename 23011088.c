@@ -1634,3 +1634,366 @@ void gecikmeliKitaplariListele(Kitap* baslangic, Ogrenci* ogrenciListesi) {
         printf("Gecikmeli kitap bulunmamaktadır.\n");
     }
 }
+void kitapMenu() {
+    printf("\nKITAP YONETIM SISTEMI(KYS)\n");
+    printf("1. Kitap Ekle\n");
+    printf("2. Kitap Sil\n");
+    printf("3. Kitap Guncelle\n");
+    printf("4. Kitap Bilgisi Görüntüle\n");
+    printf("5. Raftaki Kitapları Listele\n");
+    printf("6. Zamanında Teslim Edilmeyen Kitapları Listele\n");
+    printf("7. Kitap-Yazar Eşleştir\n");
+    printf("8. Kitabın Yazarını Güncelle\n");
+    printf("9. Ana Menuye Don\n");
+    printf("Seciminiz: ");
+}
+void kitapProgramDongusu(Kitap** baslangic, Ogrenci** ogrenciListesi, OduncIslem** oduncIslemListesi, KitapYazar** iliskiler, int* iliskiSayisi, Yazar* yazarListesi) {
+    int secim;
+    while (1) {
+        kitapMenu();
+        if (scanf("%d", &secim) == 1) {
+            getchar();
+            switch (secim) {
+                case 1:
+                    kitapEkle(baslangic);
+                    break;
+                case 2:
+                    kitapSil(baslangic);
+                    break;
+                case 3:
+                    kitapGuncelle(baslangic);
+                    break;
+                case 4:
+                    kitapBilgisiGoruntule(*baslangic, *iliskiler, *iliskiSayisi, yazarListesi);
+                    break;
+                case 5:
+                    raftakiKitaplariListele(*baslangic);
+                    break;
+                case 6:
+                    gecikmeliKitaplariListele(*baslangic, *ogrenciListesi);
+                    break;
+                case 7:
+                    {  char localisbn[14];
+                       int localyazarID;
+                        printf("ISBN (13 haneli): ");
+                        scanf("%13s", localisbn);
+                        while (getchar() != '\n');
+                        printf("Yazar ID: ");
+                        scanf("%d", &localyazarID);
+                        while (getchar() != '\n');
+                        kitapYazarIliskiEkle(iliskiler, iliskiSayisi, localisbn, localyazarID, yazarListesi, *baslangic);
+                    }
+                    break;
+                case 8:
+                    printf("Güncellenecek kitabın ISBN'si: ");
+                    char isbn[14];
+                    scanf("%13s", isbn);
+                    while (getchar() != '\n');
+                    printf("Yeni yazar ID: ");
+                    int yeniYazarID;
+                    int eskiYazarID = -1;
+                    int i;
+                    int control = 0;
+                    scanf("%d", &yeniYazarID);
+                    while (getchar() != '\n');
+                    for (i = 0; i < *iliskiSayisi && !control; i++) {
+                        if (strcmp((*iliskiler)[i].isbn, isbn) == 0) {
+                            eskiYazarID = (*iliskiler)[i].yazarID;
+                            control = 1;
+                        }
+                    }
+                    if (eskiYazarID != -1) {
+                        kitapYazarIliskiGuncelle(iliskiler, iliskiSayisi, isbn, eskiYazarID, isbn, yeniYazarID, yazarListesi);
+                    } else {
+                        printf("Kitap-yazar ilişkisi bulunamadı.\n");
+                    }
+                    break;
+                case 9:
+                    return;
+                default:
+                    printf("Geçersiz seçim!\n");
+            }
+        } else {
+            printf("Geçersiz seçim!\n");
+            while (getchar() != '\n');
+        }
+    }
+}
+void kitapYazarIliskileriniDosyadanYukle(KitapYazar** iliskiler, int* iliskiSayisi, Yazar* yazarListesi) {
+    FILE* dosya = fopen("KitapYazar.csv", "r");
+    if (dosya == NULL) {
+        printf("UYARI! KitapYazar.csv dosyası bulunamadı.\n");
+        return;
+    }
+    char satir[256];
+    int satirSayisi = 0;
+    while (fgets(satir, sizeof(satir), dosya)) {
+        satirSayisi++;
+    }
+    satirSayisi--;
+    *iliskiler = malloc(satirSayisi * sizeof(**iliskiler));
+    if (*iliskiler == NULL) {
+        printf("BELLEK HATASI.\n");
+        fclose(dosya);
+        return;
+    }
+    rewind(dosya);
+    fgets(satir, sizeof(satir), dosya);
+
+    *iliskiSayisi = 0;
+    while (fgets(satir, sizeof(satir), dosya)) {
+        char isbn[14];
+        int yazarID;
+
+        if (sscanf(satir, "%[^,],%d", isbn, &yazarID) == 2) {
+            if (isbnKontrol(NULL, isbn) && yazarIDKontrol(yazarListesi, yazarID)) {
+                strncpy((*iliskiler)[*iliskiSayisi].isbn, isbn, 13);
+                (*iliskiler)[*iliskiSayisi].isbn[13] = '\0';
+                (*iliskiler)[*iliskiSayisi].yazarID = yazarID;
+                (*iliskiSayisi)++;
+            } else {
+                printf("UYARI! Geçersiz kitap-yazar ilişkisi atlanmak zorunda kaldı.(ISBN: %s, YazarID: %d)\n", isbn, yazarID);
+            }
+        }
+    }
+    fclose(dosya);
+}
+void kitapYazarIliskileriniDosyayaKaydet(KitapYazar* iliskiler, int iliskiSayisi) {
+    int i;
+    if (iliskiler == NULL || iliskiSayisi <= 0) {
+        printf("İlişki bulunamadı.\n");
+        return;
+    }
+    FILE* dosya = fopen("KitapYazar.csv", "w");
+    if (dosya == NULL) {
+        printf("UYARI! KitapYazar.csv dosyası açılamadı.\n");
+        return;
+    }
+    fprintf(dosya, "isbn,yazarID\n");
+    for (i = 0; i < iliskiSayisi; i++) {
+        fprintf(dosya, "%s,%d\n",iliskiler[i].isbn,iliskiler[i].yazarID);
+    }
+    
+    fclose(dosya);
+}
+int kitapYazarIliskiKontrol(KitapYazar* iliskiler, int iliskiSayisi, const char* isbn, int yazarID) {
+    int i;
+    if (iliskiler == NULL || iliskiSayisi <= 0) {
+        return 0;
+    }
+    for (i = 0; i < iliskiSayisi; i++) {
+        if (strcmp(iliskiler[i].isbn, isbn) == 0 && iliskiler[i].yazarID == yazarID) {
+            return 1;
+        }
+    }
+    return 0;
+}
+void kitapYazarIliskiEkle(KitapYazar** iliskiler, int* iliskiSayisi, const char* isbn, int yazarID, Yazar* yazarListesi, Kitap* kitapListesi) {
+    if (strlen(isbn) != 13) {
+        printf("ISBN 13 haneli olmalıdır.\n");
+        return;
+    }
+    if (yazarID <= 0) {
+        printf("ID geçersiz.\n");
+        return;
+    }
+    Kitap* kitap = kitapListesi;
+    int kitapVar = 0;
+    int control = 0;
+    while (kitap != NULL && control == 0) {
+        if (strcmp(kitap->isbn, isbn) == 0) {
+            kitapVar = 1;
+            control = 1;
+        }
+        kitap = kitap->sonraki;
+    }
+    if (!kitapVar) {
+        printf("Bu ISBN sahip kitap bulunmamaktadır.\n");
+        return;
+    }
+    if (!yazarIDKontrol(yazarListesi, yazarID)) {
+        printf("Bu ID'ye sahip yazar bulunamadı.\n");
+        return;
+    }
+    if (kitapYazarIliskiKontrol(*iliskiler, *iliskiSayisi, isbn, yazarID)) {
+        printf("Bu yazar-kitap iliskisi hali hazırda bulunmaktadır.\n");
+        return;
+    }
+    KitapYazar* yeniIliskiler = (KitapYazar*)realloc(*iliskiler, (*iliskiSayisi + 1) * sizeof(KitapYazar));
+    if (yeniIliskiler == NULL) {
+        printf("BELLEK HATASI.\n");
+        return;
+    }
+    *iliskiler = yeniIliskiler;
+    strncpy((*iliskiler)[*iliskiSayisi].isbn, isbn, 13);
+    (*iliskiler)[*iliskiSayisi].isbn[13] = '\0';
+    (*iliskiler)[*iliskiSayisi].yazarID = yazarID;
+    (*iliskiSayisi)++;
+    kitapYazarIliskileriniDosyayaKaydet(*iliskiler, *iliskiSayisi);
+    printf("Kitap-Yazar iliskisi eklendi.\n");
+}
+void kitapYazarIliskiGuncelle(KitapYazar** iliskiler, int* iliskiSayisi, const char* eskiIsbn, int eskiYazarID, const char* yeniIsbn, int yeniYazarID,Yazar* yazarListesi) {
+    int i;
+    int index = -1;
+    int control = 0;
+    if (*iliskiler == NULL || *iliskiSayisi <= 0) {
+        printf("Liste boş.\n");
+        return;
+    }
+    if (!isbnKontrol(NULL, eskiIsbn)) {
+        printf("Eski ISBN sahip kitap bulunamadı.\n");
+        return;
+    }
+    if (!yazarIDKontrol(yazarListesi, eskiYazarID)) {
+        printf("Eski ID'ye sahip yazar bulunamadı.\n");
+        return;
+    }
+    if (!isbnKontrol(NULL, yeniIsbn)) {
+        printf("Yeni ISBN sahip kitap bulunamadı.\n");
+        return;
+    }
+    if (!yazarIDKontrol(yazarListesi, yeniYazarID)) {
+        printf("Yeni ID'ye sahip yazar bulunamadı.\n");
+        return;
+    }
+    for (i = 0; i < *iliskiSayisi && control== 0; i++) {
+        if (strcmp((*iliskiler)[i].isbn, eskiIsbn) == 0 && (*iliskiler)[i].yazarID == eskiYazarID) {
+            index = i;
+            control= 1;
+        }
+    }
+    if (index == -1) {
+        printf("İlişki bulunamadı.\n");
+        return;
+    }
+    if (kitapYazarIliskiKontrol(*iliskiler, *iliskiSayisi, yeniIsbn, yeniYazarID)) {
+        printf("Yeni ilişki zaten bulunmaktadır.\n");
+        return;
+    }
+    strncpy((*iliskiler)[index].isbn, yeniIsbn, 13);
+    (*iliskiler)[index].isbn[13] = '\0';
+    (*iliskiler)[index].yazarID = yeniYazarID;
+    kitapYazarIliskileriniDosyayaKaydet(*iliskiler, *iliskiSayisi);
+    printf("Kitap-Yazar iliskisi güncellendi.\n");
+}
+void oduncIslemleriDosyadanYukle(OduncIslem** baslangic) {
+    FILE* dosya = fopen("OduncIslemler.csv", "r");
+    if (dosya == NULL) {
+        printf("OduncIslemler.csv dosyası bulunamadı.\n");
+        return;
+    }
+    char satir[256];
+    fgets(satir, sizeof(satir), dosya); // Başlık satırı
+    while (fgets(satir, sizeof(satir), dosya)) {
+        OduncIslem* yeni = malloc(sizeof(OduncIslem));
+        if (yeni == NULL) {
+            printf("Bellek hatası!");
+            fclose(dosya);
+            return;
+        }
+        char* sym = strtok(satir, ",");
+        if (sym!= NULL) strcpy(yeni->ogrenciNo,sym);
+        sym= strtok(NULL, ",");
+        if (sym != NULL) strcpy(yeni->etiketNo, sym);
+        sym= strtok(NULL, ",");
+        if (sym!= NULL) yeni->islemTuru = atoi(sym);
+        sym= strtok(NULL, ",");
+        if (sym != NULL) strcpy(yeni->tarih,strtok(sym,"\n"));
+        yeni->sonraki = *baslangic;
+        *baslangic = yeni;
+    }
+    fclose(dosya);
+}
+void oduncIslemleriDosyayaKaydet(OduncIslem* baslangic) {
+    FILE* dosya = fopen("OduncIslemler.csv", "w");
+    if (dosya == NULL) {
+        printf("OduncIslemler.csv dosyası açılamadı.\n");
+        return;
+    }
+    fprintf(dosya, "ogrenciNo,etiketNo,islemTuru,tarih\n");
+    while (baslangic != NULL) {
+        fprintf(dosya, "%s,%s,%d,%s\n", baslangic->ogrenciNo, baslangic->etiketNo, baslangic->islemTuru, baslangic->tarih);
+        baslangic = baslangic->sonraki;
+    }
+    fclose(dosya);
+}
+void oduncIslemEkle(OduncIslem** baslangic) {
+    OduncIslem* yeni = (OduncIslem*)malloc(sizeof(OduncIslem));
+    if (yeni == NULL) {
+        printf("BELLEK HATASI.\n");
+        return;
+    }
+    printf("Ogrenci No: ");
+    scanf("%s", yeni->ogrenciNo);
+    printf("Etiket No: ");
+    scanf("%s", yeni->etiketNo);
+    printf("Islem Turu (0 = Odunc, 1 = Teslim): ");
+    scanf("%d", &yeni->islemTuru);
+    printf("Tarih (GG/AA/YYYY): ");
+    scanf("%s", yeni->tarih);
+    yeni->sonraki = *baslangic;
+    *baslangic = yeni;
+    oduncIslemleriDosyayaKaydet(*baslangic);
+    printf("Ödünç işlemi başarıyla gerçekleşti.\n");
+}
+void oduncIslemSil(OduncIslem** baslangic) {
+    char etiketNo[MAX_ETIKET_NO];
+    printf("Silinecek işlemin etiket numarası: ");
+    scanf("%s", etiketNo);
+    OduncIslem* gecici = *baslangic;
+    OduncIslem* onceki = NULL;
+    while (gecici != NULL && strcmp(gecici->etiketNo, etiketNo) != 0) {
+        onceki = gecici;
+        gecici = gecici->sonraki;
+    }
+    if (gecici == NULL) {
+        printf("İşlem bulunamadı.\n");
+        return;
+    }
+    if (onceki == NULL) {
+        *baslangic = gecici->sonraki;
+    } else {
+        onceki->sonraki = gecici->sonraki;
+    }
+    free(gecici);
+    oduncIslemleriDosyayaKaydet(*baslangic);
+    printf("Ödünç işlemi başarıyla silindi.\n");
+}
+void oduncIslemGuncelle(OduncIslem** baslangic) {
+    char etiketNo[MAX_ETIKET_NO];
+    printf("Güncellenecek işlemin etiket numarası: ");
+    scanf("%s", etiketNo);
+    OduncIslem* gecici = *baslangic;
+    while (gecici != NULL && strcmp(gecici->etiketNo, etiketNo) != 0) {
+        gecici = gecici->sonraki;
+    }
+
+    if (gecici == NULL) {
+        printf("İşlem Bulunamadı.\n");
+        return;
+    }
+    printf("Yeni Ögrenci No: ");
+    scanf("%s", gecici->ogrenciNo);
+    printf("Yeni İslem Turu (0 -> Odunc, 1 -> Teslim): ");
+    scanf("%d", &gecici->islemTuru);
+    printf("Yeni Tarih (GG/AA/YYYY): ");
+    scanf("%s", gecici->tarih);
+    oduncIslemleriDosyayaKaydet(*baslangic);
+    printf("Ödünç işlemi başarıyla güncellendi.\n");
+}
+void oduncIslemListele(OduncIslem* baslangic) {
+    OduncIslem* gecici = baslangic;
+    if (baslangic == NULL) {
+        printf("Odunc islem listesi bos!\n");
+        return;
+    }
+    printf("\n       ÖDÜNÇ ISLEMLERI LISTESI        \n");
+    printf("\n");
+    printf("Ögrenci   Etiket   Islem   Tarih\n");
+    printf("----------------------------------------\n");
+    while (gecici != NULL) {
+        printf("%-8s %-7s %-6s %s\n",gecici->ogrenciNo,gecici->etiketNo,gecici->islemTuru == 0 ? "Odunc" : "Teslim",gecici->tarih);
+        gecici = gecici->sonraki;
+    }
+    printf("----------------------------------------\n");
+}
