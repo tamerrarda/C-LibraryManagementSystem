@@ -1997,3 +1997,40 @@ void oduncIslemListele(OduncIslem* baslangic) {
     }
     printf("----------------------------------------\n");
 }
+void temizleOgrenci(Ogrenci** baslangic) {
+    Ogrenci* temp = *baslangic;
+    while (temp != NULL) {
+        Ogrenci* sonraki = temp->sonraki;
+        free(temp);
+        temp = sonraki;
+    }
+    *baslangic = NULL;
+}
+void temizleYazar(Yazar** baslangic) {
+    Yazar* temp = *baslangic;
+    while (temp != NULL) {
+        Yazar* sonraki = temp->next;
+        free(temp);
+        temp = sonraki;
+    }
+    *baslangic = NULL;
+}
+void temizleKitap(Kitap** baslangic) {
+    Kitap* temp = *baslangic;
+    while (temp != NULL) {
+        Kitap* sonraki = temp->sonraki;
+        free(temp);
+        temp = sonraki;
+    }
+    *baslangic = NULL;
+}
+void temizleOduncIslem(OduncIslem** baslangic) {
+    OduncIslem* temp = *baslangic;
+    while (temp != NULL) {
+        OduncIslem* sonraki = temp->sonraki;
+        free(temp);
+        temp = sonraki;
+    }
+    *baslangic = NULL;
+}
+
