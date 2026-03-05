@@ -2019,6 +2019,7 @@ void temizleKitap(Kitap** baslangic) {
     Kitap* temp = *baslangic;
     while (temp != NULL) {
         Kitap* sonraki = temp->sonraki;
+        ornekleriTemizle(&(temp->ornekler));
         free(temp);
         temp = sonraki;
     }
